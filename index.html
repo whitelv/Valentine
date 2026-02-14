@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Valentine Maze Quest</title>
+
+<style>
+body{
+    margin:0;
+    background:#120012;
+    font-family:Arial,sans-serif;
+    text-align:center;
+    overflow:hidden;
+    color:white;
+}
+
+h2{margin:10px}
+
+/* ===== MAZE ===== */
+#maze{
+    position:relative;
+    width:360px;
+    height:360px;
+    margin:10px auto;
+    border:4px solid #ff66a3;
+    display:grid;
+    grid-template-columns:repeat(12,30px);
+    grid-template-rows:repeat(12,30px);
+    background:#330033;
+    touch-action:none;
+    overflow:hidden;
+}
+
+/* Overlay for light */
+#lightOverlay{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    z-index:10;
+}
+
+.cell{width:30px;height:30px;}
+.wall{background:#ff66a3;}
+.path{background:#330033;}
+
+/* Kitten */
+#kitten{
+    position:absolute;
+    font-size:22px;
+    transition:.1s;
+    z-index:5;
+}
+
+.walking{
+    animation:bounce .2s infinite alternate;
+}
+
+@keyframes bounce{
+    from{transform:translateY(0)}
+    to{transform:translateY(-3px)}
+}
+
+/* Items */
+.item{
+    position:absolute;
+    font-size:20px;
+    z-index:4;
+}
+
+/* Message */
+#message{
+    position:fixed;
+    top:20%;
+    left:50%;
+    transform:translate(-50%,-20%) scale(.8);
+    background:white;
+    padding:15px 25px;
+    border-radius:10px;
+    border:3px solid #ff66a3;
+    color:black;
+    opacity:0;
+    transition:.3s;
+    z-index:1000;
+}
+
+#message.show{
+    opacity:1;
+    transform:translate(-50%,-20%) scale(1);
+}
+
+/* Quiz */
+#quizModal{
+    display:none;
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,.6);
+    z-index:2000;
+    align-items:center;
+    justify-content:center;
+}
+
+#quizBox{
+    background:white;
+    padding:20px;
+    border-radius:15px;
+    width:280px;
+    color:black;
+}
+
+/* Valentine */
+#valentine{
+    display:none;
+    margin-top:10px;
+}
+
+button{
+    padding:8px 12px;
+    margin:6px;
+    border:none;
+    border-radius:8px;
+    background:#ff66a3;
+    color:white;
+}
+
+/* Touch */
+#controls{margin-top:10px}
+.ctrl{
+    font-size:20px;
+    padding:12px;
+    margin:4px;
+    border-radius:50%;
+    width:55px;
+    height:55px;
+}
+</style>
+</head>
+<body>
+
+<h2>🎀 -> 🍫 -> 🌸 -> 💌</h2>
+
+<div id="maze">
+    <div id="lightOverlay"></div>
+</div>
+
+<div id="message"></div>
+
+<!-- Quiz -->
+<div id="quizModal">
+  <div id="quizBox">
+    <h3 id="quizQuestion"></h3>
+    <div id="quizAnswers"></div>
+  </div>
+</div>
+
+<!-- Valentine -->
+<div id="valentine">
+    <h3>💖 Будес моєю Валентинкою? 💖</h3>
+    <button onclick="yes()">Тя 💕</button>
+    <button id="noBtn">Ні 😢</button>
+</div>
+
+<!-- Touch -->
+<div id="controls">
+  <div><button class="ctrl" id="up">⬆️</button></div>
+  <div>
+    <button class="ctrl" id="left">⬅️</button>
+    <button class="ctrl" id="down">⬇️</button>
+    <button class="ctrl" id="right">➡️</button>
+  </div>
+</div>
+
+<script>
+
+/* ===== MAP ===== */
+const map=[
+[1,1,1,1,1,1,1,1,1,1,1,1],
+[1,0,0,0,0,1,0,0,0,0,0,1],
+[1,0,1,1,0,1,0,1,1,1,0,1],
+[1,0,1,0,0,0,0,0,0,1,0,1],
+[1,0,1,0,1,1,1,1,0,1,0,1],
+[1,0,0,0,1,0,0,1,0,0,0,1],
+[1,1,1,0,1,0,0,1,1,1,0,1],
+[1,0,0,0,0,0,1,0,0,0,0,1],
+[1,0,1,1,1,0,1,0,1,1,1,1],
+[1,0,0,0,1,0,0,0,0,0,0,1],
+[1,0,1,0,0,0,1,1,1,1,0,1],
+[1,1,1,1,1,1,1,1,1,1,1,1]
+];
+
+const maze=document.getElementById("maze");
+const overlay=document.getElementById("lightOverlay");
+
+/* Render */
+map.forEach((row,y)=>{
+ row.forEach((cell,x)=>{
+   const div=document.createElement("div");
+   div.className="cell "+(cell?"wall":"path");
+   maze.appendChild(div);
+ });
+});
+
+/* Kitten */
+const kitten=document.createElement("div");
+kitten.id="kitten";
+kitten.innerHTML="🐈‍⬛";
+maze.appendChild(kitten);
+
+let x=1,y=1;
+
+function update(){
+ kitten.style.left=x*30+"px";
+ kitten.style.top=y*30+"px";
+}
+
+/* ===== SOFT LIGHT (WORKING) ===== */
+function updateLight(){
+
+ const centerX = x*30 + 15;
+ const centerY = y*30 + 15;
+
+ const lightRadius = 30;
+ const fadeRadius = 60;
+
+ overlay.style.background =
+   `radial-gradient(circle at ${centerX}px ${centerY}px,
+    rgba(0,0,0,0) ${lightRadius}px,
+    rgba(0,0,0,1) ${fadeRadius}px,
+    rgba(0,0,0,1) 100%)`;
+}
+
+/* Items + Questions */
+const items=[
+{
+ x:10,y:1,icon:"🎀",
+ question:"Со киця любить найбільсе?",
+ answers:["Котика","Нямати","Кусатися"],
+ correct:1,
+ success:"Оце в мене лозумна киця!"
+},
+{
+ x:1,y:9,icon:"🍫",
+ question:"Ким киця хоче стати?",
+ answers:["Песюткою","Пісюткою","Каценям"],
+ correct:1,
+ success:"А се киця вміє гално малювати!"
+},
+{
+ x:9,y:5,icon:"🌸",
+ question:"Хто найкрасца киця у світі?",
+ answers:["Ти","Не наю","Я не киця!"],
+ correct:0,
+ success:"УЛЯЯЯЯЯЯ!"
+},
+{
+ x:10,y:10,icon:"💌",
+ question:"Чи готова ти отлимати валентинку?",
+ answers:["Тя","НІІІІІ"],
+ correct:0,
+ success:"Тоді тлимай 💖"
+}
+];
+
+items.forEach(item=>{
+ const el=document.createElement("div");
+ el.className="item";
+ el.innerHTML=item.icon;
+ el.style.left=item.x*30+"px";
+ el.style.top=item.y*30+"px";
+ maze.appendChild(el);
+ item.element=el;
+});
+
+/* Movement */
+function move(dx,dy){
+ let nx=x+dx, ny=y+dy;
+ if(map[ny][nx]===0){
+   x=nx; y=ny;
+   kitten.classList.add("walking");
+   setTimeout(()=>kitten.classList.remove("walking"),120);
+   update();
+   updateLight();
+   checkItem();
+ }
+}
+
+document.addEventListener("keydown",e=>{
+ if(e.key==="ArrowUp")move(0,-1);
+ if(e.key==="ArrowDown")move(0,1);
+ if(e.key==="ArrowLeft")move(-1,0);
+ if(e.key==="ArrowRight")move(1,0);
+});
+
+/* Touch buttons */
+function bind(id,dx,dy){
+ document.getElementById(id).addEventListener("touchstart",e=>{
+  e.preventDefault();
+  move(dx,dy);
+ });
+}
+bind("up",0,-1);
+bind("down",0,1);
+bind("left",-1,0);
+bind("right",1,0);
+
+/* Swipe */
+let sx,sy;
+maze.addEventListener("touchstart",e=>{
+ sx=e.touches[0].clientX;
+ sy=e.touches[0].clientY;
+});
+maze.addEventListener("touchend",e=>{
+ let dx=e.changedTouches[0].clientX-sx;
+ let dy=e.changedTouches[0].clientY-sy;
+ if(Math.abs(dx)>Math.abs(dy)){
+   if(dx>20)move(1,0);
+   if(dx<-20)move(-1,0);
+ }else{
+   if(dy>20)move(0,1);
+   if(dy<-20)move(0,-1);
+ }
+});
+
+/* Message */
+function showMessage(text){
+ const m=document.getElementById("message");
+ m.textContent=text;
+ m.classList.add("show");
+ setTimeout(()=>m.classList.remove("show"),1500);
+}
+
+/* Quiz */
+function openQuiz(item,index){
+ const modal=document.getElementById("quizModal");
+ const q=document.getElementById("quizQuestion");
+ const a=document.getElementById("quizAnswers");
+ q.textContent=item.question;
+ a.innerHTML="";
+ item.answers.forEach((ans,i)=>{
+   const btn=document.createElement("button");
+   btn.textContent=ans;
+   btn.onclick=()=>{
+     if(i===item.correct){
+       showMessage(item.success);
+       item.element.remove();
+       item.element=null;
+       modal.style.display="none";
+       if(index===items.length-1){
+         setTimeout(()=>{
+           document.getElementById("valentine").style.display="block";
+         },5000);
+       }
+     }else{
+       showMessage("Неправильно 😢");
+     }
+   };
+   a.appendChild(btn);
+ });
+ modal.style.display="flex";
+}
+
+function checkItem(){
+ items.forEach((item,i)=>{
+   if(item.x===x && item.y===y && item.element){
+     openQuiz(item,i);
+   }
+ });
+}
+
+/* Valentine */
+function yes(){
+document.getElementById("valentine").innerHTML="<h2>Уляяяя ! ти залобила цьом! 💖🐱💖</h2>";
+}
+
+document.getElementById("noBtn").onmouseover=function(){
+ this.style.position="absolute";
+ this.style.left=Math.random()*200+"px";
+ this.style.top=Math.random()*100+"px";
+};
+
+update();
+updateLight();
+
+</script>
+</body>
+</html>
